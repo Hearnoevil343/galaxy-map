@@ -1,17 +1,16 @@
 # The galaxy map
 
-An interactive, zoomable map of the galaxy as it stands in Jordan's solo tabletop campaign: who holds each sector, each power's border, name and emblem on its seat, her side's ground, fleets and garrisons, and the Galactic Index key.
+An interactive, zoomable map of the whole galaxy as it stands in Jordan's solo tabletop campaign: every sector and who holds it, each power's border, name and emblem on its seat, every world and hyperspace lane, the fleets, garrisons and fronts, the Unknown Regions, and the Galactic Index key (each power coloured by its relation to the campaign's Imperium).
 
 **Open it:** https://hearnoevil343.github.io/galaxy-map/
 
-- It shows the galaxy as her side knows it, at the date printed in its title.
 - It is rebuilt from the campaign's record and re-published after a sitting.
 - The built page lives on the `gh-pages` branch.
+- Search worlds, sectors, regions and lanes; click a sector, world, lane or fleet; switch layers on and off.
 
 ## What it leaves out
 
 - The galaxy art: a published picture with no licence to share it. The sectors are drawn from the campaign's own sector shapes.
-- The full world chart and the hyperspace lanes: their source data carries no licence to republish. Only the seats and capitals stay.
 
 ## Licences
 
