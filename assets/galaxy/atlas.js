@@ -20,7 +20,7 @@
     lsuper: true, lminor: true, lsecret: true, lur: true, ground: true, fleets: true, rfleets: true, garrisons: true, fronts: true, seats: true, yards: true, stations: true,
     features: true, tangle: true, pborders: true, plabels: true, urpowers: true, urareas: true, charted: true, findables: true }, saved && saved.on);
   const ST = { art: saved && saved.art != null ? saved.art : 0.85, terr: saved && saved.terr != null ? saved.terr : 0.36 };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: ON, art: ST.art, terr: ST.terr, mode: ST.mode })); } catch (e) { /* private mode */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ on: ON, art: ST.art, terr: ST.terr, rel: [...ST.rel] })); } catch (e) { /* private mode */ } };
 
   // ------------------------------------------------------------------ the map
   const W = D.grid.cols, H = D.grid.rows;
@@ -105,15 +105,20 @@
   // THE COLOURING: by relation to her (the Galactic Index's default, his style reference 2026-12-07: her core deep red, her expansion red, her protectorates
   // pink, her allies gold, the neutral grey, the Republic blue, the rebel holdouts teal, the Hutts green; tools/library/galaxyatlas.mjs indexOf reads them from
   // her record), or by each power (the one map layer's: Paul Tol light, hatched past seven, Welsh-Powell neighbours) - a toggle
-  ST.mode = (saved && saved.mode) || D.rel.by || "power";
-  if (!D.rel.groups.length) ST.mode = "power";
+  // HIS WORDS (2026-12-07): "okay look the map.. needs to be the map of the galaxy.. u can have toggles for showing ..aliies.. proptectoras.. wars.. etc."
+  // So the map opens as THE GALAXY: every power in its own clear colour (src/galaxy-layer.js holderColours). Each relation group is a TOGGLE (the faction key and
+  // the Layers panel): a group switched on draws its powers in the group's colour (her Imperium red, protectorates pink, allies gold or violet, the Old Empire
+  // blue, the powers at war orange...). None on = the galaxy map; all on = the Galactic Index of his style reference.
+  ST.rel = new Set((saved && Array.isArray(saved.rel) ? saved.rel : []).filter((k) => D.rel.all.some((g) => g.key === k)));
+  const relOn = (q) => q != null && q >= 0 && D.rel.all[q] && ST.rel.has(D.rel.all[q].key);
+  const relOfHolder = (x) => (x && x.rel ? D.rel.all.findIndex((g) => g.key === x.rel) : -1);
   const coreQ = new Set(D.rel.all.map((g, i) => (g.key === "core" || g.key === "expansion" ? i : -1)).filter((i) => i >= 0));
   const fillOf = (s) => {
     if (s.h < 0) return UNHELD;
-    if (ST.mode === "relation" && s.rc) return coreQ.has(s.q) ? "url(#gx-" + s.q + ")" : s.rc;
+    if (relOn(s.q) && s.rc) return coreQ.has(s.q) ? "url(#gx-" + s.q + ")" : s.rc;
     const x = D.holders[s.h]; return x.pattern && x.pattern !== "solid" ? "url(#gp-" + s.h + ")" : x.colour;
   };
-  const opOf = (s) => (!ON.terr ? 0 : s.h < 0 ? ST.terr * 0.35 : ST.mode === "relation" && coreQ.has(s.q) ? Math.min(0.92, ST.terr + 0.3) : ST.terr);
+  const opOf = (s) => (!ON.terr ? 0 : s.h < 0 ? ST.terr * 0.35 : relOn(s.q) && coreQ.has(s.q) ? Math.min(0.92, ST.terr + 0.3) : ST.terr);
   const terr = L.layerGroup().addTo(map);
   // a region in a group's colour beneath the sectors: the Old Empire's Deep Core (D.rel.fills; his words 2026-12-07 "just make them blue")
   for (const fl of (D.rel && D.rel.fills) || []) { const rg = D.regions[fl.r]; if (!rg) continue; L.polygon(ringsLL(rg.rings), { renderer: R.terr, fillColor: fl.colour, fillOpacity: 0.55, color: fl.colour, weight: 1.5, opacity: 0.8, fillRule: "evenodd", interactive: true }).bindTooltip(`${esc(fl.name)}: ${esc(fl.powers.join(", "))}`, { sticky: true }).addTo(terr); }
@@ -435,7 +440,7 @@
   // ------------------------------------------------------------------ the layers panel and the legend
   plabelsG = L.layerGroup();
   for (const l of D.labels || []) {
-    const x = D.holders[l.h], col = ST.mode === "relation" && x && x.rc ? x.rc : x ? x.colour : "#e2e8f0";
+    const x = D.holders[l.h], col = x && x.rc && relOn(relOfHolder(x)) ? x.rc : x ? x.colour : "#e2e8f0";
     const html = '<div class="gm-plabel" data-h="' + l.h + '"><svg width="30" height="30" viewBox="-12 -12 24 24" style="color:' + (x && x.her ? "#ffd0da" : "#f1f5f9") + '">' + (D.emblems[l.emblem] || "") + "</svg><span>" + esc(String(l.n).toUpperCase()) + "</span>" + (!l.seat && l.at ? "<small>(" + esc(l.at) + ")</small>" : "") + "</div>";
     const mm = mk(l.x, l.y, L.divIcon({ html, className: "gm-plabel-wrap", iconSize: [0, 0], iconAnchor: [0, 0] }), "<b>" + esc(l.full || l.n) + "</b>" + (l.at ? "<br>" + esc(l.at) : "") + (x && x.rel && D.rel.all.find((g) => g.key === x.rel) ? "<br>" + esc(D.rel.all.find((g) => g.key === x.rel).name) : ""), null, plabelsG, -300); mm._lsize = l.size;
   }
@@ -469,7 +474,7 @@
   const nLanes = (g) => D.lanes.filter((l) => laneGroup(l) === g).length;
   lp.innerHTML = `<h3>The galaxy art</h3>${D.base ? cb("art", "Galaxy art") + `<div class="slider">opacity <input id="gm-art-op" type="range" min="0" max="1" step="0.05" value="${ST.art}" aria-label="Galaxy art opacity"><output id="gm-art-v">${Math.round(ST.art * 100)}%</output></div>` : `<p class="gm-note">${D.public ? esc(D.public.art) : "No galaxy art could be read."}</p>`}
     ${cb("terr", "Territory colours")}<div class="slider">opacity <input id="gm-terr-op" type="range" min="0" max="0.9" step="0.05" value="${ST.terr}" aria-label="Territory opacity"><output id="gm-terr-v">${Math.round(ST.terr * 100)}%</output></div>
-    ${D.rel.groups.length ? '<h3>Colour the ground by</h3><label><input type="radio" name="gm-mode" value="relation"' + (ST.mode === "relation" ? " checked" : "") + '> its relation to her (the index)</label><label><input type="radio" name="gm-mode" value="power"' + (ST.mode === "power" ? " checked" : "") + "> each power</label>" : ""}
+    ${D.rel.groups.length ? '<h3>Show her relations</h3><p class="gm-note">The map is the galaxy, each power in its own colour. Switch a group on to draw its powers in the group\'s colour.</p>' + D.rel.groups.filter((g) => g.key !== "unknown").map((g) => '<label><input type="checkbox" data-rel="' + g.key + '"' + (ST.rel.has(g.key) ? " checked" : "") + '> <i class="sw" style="display:inline-block;width:12px;height:12px;background:' + g.colour + ';vertical-align:-1px;margin:0 4px"></i> ' + esc(g.name) + "</label>").join("") + '<label><input type="checkbox" data-rel="*"' + (D.rel.groups.every((g) => g.key === "unknown" || ST.rel.has(g.key)) ? " checked" : "") + '> all of them (the Galactic Index)</label>' : ""}
     <h3>The map</h3>${cb("pborders", "Power borders")}${cb("plabels", "Power names and emblems")}${cb("regions", "Regions")}${cb("sectors", "Sector outlines")}${cb("grid", "Grid squares")}${cb("rlabels", "Region names")}${cb("slabels", "Sector names")}
     <h3>Systems</h3>${cb("worlds", `Worlds <span class="dim">(${D.worlds.length.toLocaleString()})</span>`)}${cb("approx", "Worlds set in their square")}${cb("wlabels", "World names")}
     <h3>Hyperspace lanes</h3>${cb("lsuper", `Trade routes (super, major) <span class="dim">${nLanes("lsuper")}</span>`, `<i style="margin-left:auto">${lineSw("#fde68a")}</i>`)}${cb("lminor", `Minor lanes <span class="dim">${nLanes("lminor")}</span>`, `<i style="margin-left:auto">${lineSw("#22d3ee")}</i>`)}${cb("lsecret", `Restricted and secret <span class="dim">${nLanes("lsecret")}</span>`, `<i style="margin-left:auto">${lineSw("#a855f7", "3 4")}</i>`)}${cb("lur", `Unknown Regions lanes <span class="dim">${nLanes("lur")}</span>`, `<i style="margin-left:auto">${lineSw("#7dd3fc", "7 5")}</i>`)}
@@ -483,8 +488,11 @@
       <svg width="22" height="14"><circle cx="11" cy="7" r="4" fill="#fbbf24" stroke="#000"/></svg><span>a world (coloured by its region's ring)</span><svg width="22" height="14"><circle cx="11" cy="7" r="3.5" fill="none" stroke="#cbd5e1"/></svg><span>a world set in its square (no fine position)</span><svg width="22" height="14"><circle cx="11" cy="7" r="3.5" fill="#fff"/><circle cx="11" cy="7" r="6" fill="none" stroke="#ff4f9a"/></svg><span>a world on her record</span>
       ${D.side || !her ? `<svg width="22" height="12"><line x1="1" y1="6" x2="21" y2="6" stroke="#fcd34d" stroke-width="2"/></svg><span>her ground</span><svg width="22" height="12"><line x1="1" y1="6" x2="21" y2="6" stroke="#fcd34d" stroke-width="1.5" stroke-dasharray="4 3"/></svg><span>sworn to her</span><svg width="22" height="12"><line x1="1" y1="6" x2="21" y2="6" stroke="#f87171" stroke-width="1.6" stroke-dasharray="6 4"/></svg><span>a sector on her border</span>` : ""}</div>
     <p class="gm-note">${esc(D.notes.names)} ${esc(D.notes.approx)} ${esc(D.notes.shapes)}${D.base ? ` The art: ${esc(D.base.name)} (${esc(D.base.credit)}), laid on the grid by an affine fit on ${D.base.residuals.filter((r) => r.used).length} worlds read off it (mean miss ${D.base.rms_squares} of a square: the art and the table's positions disagree by that much).` : ""} The holders as the record stands at ${esc(D.when)}.${D.public ? ` <b>${esc(D.public.note)}</b>` : ""}</p>`;
-  lp.querySelectorAll('input[name="gm-mode"]').forEach((r) => r.addEventListener("change", () => { if (r.checked) { ST.mode = r.value; restyleSectors(); drawIndex(); save(); } }));
-  lp.querySelectorAll("input[type=checkbox]").forEach((c) => c.addEventListener("change", () => { ON[c.dataset.k] = c.checked; apply(); }));
+  // a relation toggle (the Layers panel or the faction key): its group's powers in the group's colour; "*" all of them
+  const setRel = (k, on) => { const keys = k === "*" ? D.rel.groups.map((g) => g.key).filter((x) => x !== "unknown") : [k]; for (const x of keys) on ? ST.rel.add(x) : ST.rel.delete(x); lp.querySelectorAll("input[data-rel]").forEach((c) => { c.checked = c.dataset.rel === "*" ? D.rel.groups.every((g) => g.key === "unknown" || ST.rel.has(g.key)) : ST.rel.has(c.dataset.rel); }); restyleSectors(); drawIndex(); if (typeof restyleLabels === "function") restyleLabels(); save(); };
+  window.GM_setRel = setRel;
+  lp.querySelectorAll("input[data-rel]").forEach((c) => c.addEventListener("change", () => setRel(c.dataset.rel, c.checked)));
+  lp.querySelectorAll("input[type=checkbox][data-k]").forEach((c) => c.addEventListener("change", () => { ON[c.dataset.k] = c.checked; apply(); }));
   const ao = document.getElementById("gm-art-op"); if (ao) ao.addEventListener("input", () => { ST.art = +ao.value; document.getElementById("gm-art-v").textContent = `${Math.round(ST.art * 100)}%`; if (art) art.setOpacity(ST.art); save(); });
   const to = document.getElementById("gm-terr-op"); to.addEventListener("input", () => { ST.terr = +to.value; document.getElementById("gm-terr-v").textContent = `${Math.round(ST.terr * 100)}%`; restyleSectors(); save(); });
 
@@ -495,11 +503,13 @@
   function drawIndex() {
     if (!ix) return; const C = D.cartouche || {};
     const groups = D.rel.groups || [];
-    const keyHtml = ST.mode === "relation" && groups.length
-      ? groups.map((g) => '<i class="sw" style="background:' + g.colour + '"></i><span title="' + esc((g.powers || []).join("; ")) + '">' + esc(g.name) + '</span><span class="n">' + (g.n || "") + "</span>").join("")
-      : D.holders.map((x, i) => [x, i]).sort((a, b) => b[0].n - a[0].n).slice(0, 14).map(([x, i]) => '<i class="sw" style="' + swatchCss(i) + '"></i><span>' + esc(x.name) + '</span><span class="n">' + x.n + "</span>").join("") + (D.holders.length > 14 ? '<span></span><span class="dim">and ' + (D.holders.length - 14) + " more (Layers)</span><span></span>" : "");
+    // the faction key: every relation group, each a toggle (a click on its row switches it); then the powers in their own colours
+    const relHtml = groups.map((g) => '<i class="sw" style="background:' + g.colour + ';' + (g.key !== "unknown" && !ST.rel.has(g.key) ? "opacity:.35;outline:1px dashed #94a3b8" : "") + '"></i><span class="gm-relrow" data-rel="' + g.key + '" style="cursor:' + (g.key === "unknown" ? "default" : "pointer") + '" title="' + esc((g.key === "unknown" ? "" : (ST.rel.has(g.key) ? "Shown: click to hide. " : "Click to show on the map. ")) + (g.powers || []).join("; ")) + '">' + esc(g.name) + '</span><span class="n">' + (g.n || "") + "</span>").join("");
+    const keyHtml = D.holders.map((x, i) => [x, i]).sort((a, b) => b[0].n - a[0].n).slice(0, 14).map(([x, i]) => '<i class="sw" style="' + swatchCss(i) + '"></i><span>' + esc(x.name) + '</span><span class="n">' + x.n + "</span>").join("") + (D.holders.length > 14 ? '<span></span><span class="dim">and ' + (D.holders.length - 14) + " more (Layers)</span><span></span>" : "");
     ix.innerHTML = '<div class="gm-cart">' + emb(C.emblem || "crest", "#e5e7eb") + '<div><div class="t">' + esc(C.title || "GALACTIC INDEX") + '</div><div class="s">' + esc(C.subtitle || "") + '</div><div class="d">' + esc(C.date || "") + (C.after_endor != null ? " &bull; " + C.after_endor.toLocaleString() + " Days After Endor" : "") + "</div></div></div>"
-      + '<details class="gm-box" open><summary>' + (ST.mode === "relation" && groups.length ? "Faction key" : "The powers") + '</summary><div class="gm-legend">' + keyHtml + "</div></details>";
+      + (groups.length ? '<details class="gm-box" open><summary>Faction key (click to show)</summary><div class="gm-legend">' + relHtml + "</div></details>" : "")
+      + '<details class="gm-box"' + (groups.length ? "" : " open") + '><summary>The powers</summary><div class="gm-legend">' + keyHtml + "</div></details>";
+    ix.querySelectorAll(".gm-relrow").forEach((el) => { if (el.dataset.rel !== "unknown") el.addEventListener("click", () => setRel(el.dataset.rel, !ST.rel.has(el.dataset.rel))); });
     if (!ixb) return; const A = D.assets || {};
     const cls = (A.classes || []).slice(0, 8);
     ixb.innerHTML = (D.side ? '<details class="gm-box" open><summary>' + (C.subtitle && /^IMPERIAL/.test(C.subtitle) ? "Imperial strategic assets" : "Her strategic assets") + "</summary><ul>"
