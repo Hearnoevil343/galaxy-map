@@ -299,16 +299,16 @@
     const pad = 40, b = map.getBounds(), x0 = b.getWest() - 0.3, x1 = b.getEast() + 0.3, y0 = Math.min(b.getNorth(), b.getSouth()) - 0.3, y1 = Math.max(b.getNorth(), b.getSouth()) + 0.3;   // y grows down here: Leaflet's "north" is the larger y
     const boxes = [], cnt = { dots: 0, approx: 0, feat: 0, wl: 0, sl: 0, rl: 0, lanel: 0, grid: 0 }; window.GM.drawn = cnt;   // what this draw put on the canvas (the proof reads it)
     const free = (bx) => { for (const o of boxes) if (bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]) return false; return true; };
-    const text = (s, x, y, { size: fs = 12, weight = 500, col = "#e5e7eb", halo = "rgba(3,5,10,.92)", align = "left", spacing = 0, italic = false, alpha = 1, upper = false, rot = 0, force = false, hw = 3.2, cat = null, serif = false } = {}) => {
+    const text = (s, x, y, { size: fs = 12, weight = 500, col = "#e5e7eb", halo = "rgba(3,5,10,.92)", align = "left", spacing = 0, italic = false, alpha = 1, upper = false, rot = 0, force = false, hw = 3.2, cat = null, serif = false, avoid = null } = {}) => {
       if (!s) return false; const str = upper ? String(s).toUpperCase() : String(s);
       ctx.font = `${italic ? "italic " : ""}${weight} ${fs}px ${serif ? SERIF : FONT}`; if ("letterSpacing" in ctx) ctx.letterSpacing = `${spacing}px`;
       const w = ctx.measureText(str).width, h = fs;
       let bx; if (rot) { const r = Math.max(w, h) / 2 + 2; bx = [x - r, y - r * 0.6, x + r, y + r * 0.6]; } else { const lx = align === "center" ? x - w / 2 : align === "right" ? x - w : x; bx = [lx - 2, y - h * 0.8, lx + w + 2, y + h * 0.35]; }
       if (bx[2] < -pad || bx[0] > size.x + pad || bx[3] < -pad || bx[1] > size.y + pad) return false;
-      if (!force && !free(bx)) return false; boxes.push(bx);
+      if (!force && (!free(bx) || (avoid && avoid.some((o) => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1])))) return false; boxes.push(bx);
       ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); if (rot) ctx.rotate(rot); ctx.textAlign = rot ? "center" : align; ctx.textBaseline = "alphabetic";
       ctx.lineJoin = "round"; ctx.lineWidth = hw; ctx.strokeStyle = halo; ctx.strokeText(str, 0, 0); ctx.fillStyle = col; ctx.fillText(str, 0, 0); ctx.restore();
-      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px"; if (cat) cnt[cat]++; return true;
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px"; if (cat) cnt[cat]++; if (cat === "rl") (cnt.rb ||= []).push(bx); return true;
     };
     // the nebulae and other features named in the table: a soft glow, under the worlds
     if (ON.features) for (const i of order) { const w = D.worlds[i]; if (!(w[3] & 64) || w[1] < x0 || w[1] > x1 || w[2] < y0 || w[2] > y1) continue; const p = cp(w[1], w[2]), r = Math.max(6, 0.22 * k); const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r); g.addColorStop(0, "rgba(196,181,253,.35)"); g.addColorStop(1, "rgba(196,181,253,0)"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.2832); ctx.fill(); cnt.feat++; }
@@ -316,8 +316,13 @@
     const ra = Math.max(0, Math.min(1, (2.25 - Z) / 1.25));
     // the power names (their own layer, drawn in the page) hold their places first: no region name is drawn over one
     if (plabelsG && map.hasLayer(plabelsG)) { const cr = map.getContainer().getBoundingClientRect(); document.querySelectorAll(".gm-plabel").forEach((el) => { if (el.style.visibility === "hidden") return; const r = el.getBoundingClientRect(); if (r.width) boxes.push([r.left - cr.left, r.top - cr.top, r.right - cr.left, r.bottom - cr.top]); }); }
+    // the fleet and site markers are kept clear where a region name has a free place elsewhere (a soft rule: a power's name is the hard one; 2026-12-08,
+    // the Colonies, Outer Rim and Expansion Region names were drawn under fleet badges): every place is tried clear of them first, then clear of the names only
+    const mboxes = []; { const cr = map.getContainer().getBoundingClientRect(); document.querySelectorAll(".gm-ico > *, path.leaflet-interactive:not(.gm-sector)").forEach((el) => { const r = el.getBoundingClientRect(); if (r.width && (el.tagName !== "path" || (r.width <= 40 && r.height <= 40))) mboxes.push([r.left - cr.left, r.top - cr.top, r.right - cr.left, r.bottom - cr.top]); }); }
     if (her && D.fog && D.fog.length) { const u = D.regions.find((r) => r.ur); if (u && u.lx != null) { const p = cp(u.lx, u.ly); text("Uncharted", p.x, p.y, { size: Math.max(12, Math.min(22, 12 + 4 * (Z + 1))), weight: 500, italic: true, col: "#94a3b8", align: "center", spacing: 4, upper: true, alpha: 0.85, force: true, hw: 4 }); } }
-    if (ON.rlabels && ra > 0.02) for (const r of D.regions) { if (r.lx == null || (her && r.ur)) continue; const p = cp(r.lx, r.ly); text(r.n, p.x, p.y, { size: Math.max(11, Math.min(20, 10 + 4 * (Z + 1.5))), weight: 600, col: RING[r.n] || "#e2e8f0", align: "center", spacing: 3.2, upper: true, alpha: ra * 0.95, force: !(plabelsG && map.hasLayer(plabelsG)), hw: 4, cat: "rl", serif: true }); }
+    // each region name at the first of its places that is free (its label point, then its candidates; the regions with the fewest places first:
+    // point-feature label placement, Christensen, Marks and Shieber 1995)
+    if (ON.rlabels && ra > 0.02) for (const r of [...D.regions].sort((a, b) => (a.c || []).length - (b.c || []).length)) { if (r.lx == null || (her && r.ur)) continue; let done = false; for (const soft of [mboxes, null]) { for (const [lx, ly] of [[r.lx, r.ly], ...(r.c || [])]) { const p = cp(lx, ly); if (text(r.n, p.x, p.y, { size: Math.max(11, Math.min(20, 10 + 4 * (Z + 1.5))), weight: 600, col: RING[r.n] || "#e2e8f0", align: "center", spacing: 3.2, upper: true, alpha: ra * 0.95, force: !(plabelsG && map.hasLayer(plabelsG)), hw: 4, cat: "rl", serif: true, avoid: soft })) { (cnt.rn ||= []).push(r.n); done = true; break; } } if (done) break; } }
     // the worlds
     if (ON.worlds) {
       const dotR = (t) => Math.max(1.1, Math.min(5.5, [2.6, 1.9, 1.5, 1.2][t] + 0.55 * Math.max(0, Z + 0.5)));
@@ -535,7 +540,7 @@
   const h = /^#(-?[\d.]+)\/(-?[\d.]+)\/(-?[\d.]+)/.exec(location.hash);
   if (h) map.setView(ll(+h[2], +h[3]), +h[1]); else map.fitBounds(L.latLngBounds(ll(-0.5, 0), ll(W + 0.5, H)), { padding: [10, 50] });
   if (art && ON.art) art.addTo(map);
-  renderFleets(); apply(); foot(); drawIndex(); drawScale(); setTimeout(declutter, 0);
+  renderFleets(); apply(); foot(); drawIndex(); drawScale(); setTimeout(() => { declutter(); worldsLayer.redraw(); }, 0);   // redrawn after the declutter: a power name it hides no longer keeps a region name off the map
   window.GM.layerOn = (k) => (LAYERS[k] ? map.hasLayer(LAYERS[k]) : null); window.GM.LAYER_KEYS = Object.keys(LAYERS); window.GM.ZMIN = ZMIN; window.GM.ZMAX = ZMAX; window.GM.ST = ST; window.GM.restyle = restyleSectors;
   window.GM.ready = true; window.GM.showSector = showSector; window.GM.showWorld = showWorld; window.GM.showLane = showLane; window.GM.goWorld = goWorld; window.GM.goSector = goSector; window.GM.apply = apply; window.GM.art = art; window.GM.hitWorld = hitWorld; window.GM.sectorAt = sectorAt;
 })();
