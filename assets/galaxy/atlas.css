@@ -161,4 +161,13 @@ path.gm-hers-glow { filter: blur(4px); }
   .gm-plabel { --eh: 11px; }
   #gm-layers { width: auto; left: 12px; top: auto; height: 46vh; }
   #gm-panel { top: auto; height: 46vh; width: auto; right: 12px; }
+  /* PHONE-LIB (2026-12-11): the top bar fits the screen - measured before, the public map's bar ran to 443 px on a 375 px phone (the Layers button off the
+     edge, the page scrolling sideways). Its buttons are 44 px tall (Apple HIG 44 pt touch targets); the search box shrinks before anything leaves the bar. */
+  #gm-top { gap: 8px; padding: 0 8px; }
+  .gm-back, #gm-layers-btn { min-height: 44px; display: inline-flex; align-items: center; flex: none; padding: 0 10px; }
+  .gm-title { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .gm-title b { letter-spacing: .16em; font-size: 15px; }
+  #gm-search { min-width: 44px; flex: 1 1 60px; }
+  #gm-q { min-height: 44px; font-size: 16px; }
 }
+@media (max-width: 480px) { .gm-title { display: none; } }

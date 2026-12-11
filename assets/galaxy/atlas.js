@@ -513,7 +513,9 @@
     if (ON.grid) {
       ctx.font = `600 13px ${FONT}`;
       for (let i = 0; i < W; i++) { const p = cp(i + 0.5, 0); if (p.x < 30 || p.x > size.x - 30) continue; const L_ = String.fromCharCode(67 + i); text(L_, p.x, 70, { size: 14, weight: 600, col: "#93c5fd", align: "center", force: true, alpha: 0.9, cat: "grid" }); if (size.x >= 760) text(L_, p.x, size.y - 38, { size: 14, weight: 600, col: "#93c5fd", align: "center", force: true, alpha: 0.9 }); }
-      for (let j = 0; j < H; j++) { const p = cp(0, j + 0.5); if (p.y < 70 || p.y > size.y - 50) continue; text(String(j), 10, p.y + 5, { size: 14, weight: 600, col: "#93c5fd", force: true, alpha: 0.9 }); }
+      // #6671 (PHONE-LIB 2026-12-11): a row's number stands just right of any panel that covers the left edge at its height, never under it
+      const pbx = panelBoxes();
+      for (let j = 0; j < H; j++) { const p = cp(0, j + 0.5); if (p.y < 70 || p.y > size.y - 50) continue; let lx = 10; for (const b of pbx) if (b[0] < lx + 20 && b[2] > lx && p.y + 5 > b[1] && p.y - 12 < b[3]) lx = b[2] + 6; if (lx > size.x / 2) continue; text(String(j), lx, p.y + 5, { size: 14, weight: 600, col: "#93c5fd", force: true, alpha: 0.9 }); }
     }
   }).addTo(map);
 
